@@ -6,7 +6,7 @@
 
 # 👉 [点我打开训练工具](https://didididududuvery.github.io/pronunciation-loop-trainer/)
 
-手机、电脑浏览器均可打开，无需安装、无需注册。把这个链接发给别人，对方点击即可直接使用。
+手机、电脑浏览器均可打开，无需安装、无需注册。点击即可直接使用。
 
 ## ✨ 功能特性
 
