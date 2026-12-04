@@ -78,6 +78,8 @@
   .meter{flex:1;height:9px;background:#e5edf8;border-radius:99px;overflow:hidden}
   .meter-fill{height:100%;width:0;background:linear-gradient(90deg,#22c55e 0%,#eab308 60%,#ef4444 100%);transition:width .08s}
   .rec-btns{display:flex;gap:10px;margin-top:16px}
+  .arm-tip{display:none;margin-top:14px;padding:12px 14px;border-radius:12px;background:#fef3c7;border:1px solid #fde68a;color:#b45309;font-size:13px;font-weight:700;line-height:1.6}
+  .arm-tip.show{display:block}
   .auto-name{display:flex;align-items:flex-start;gap:8px;font-size:12.5px;color:#334155;margin-top:14px;line-height:1.6;cursor:pointer}
   .auto-name input{margin-top:2px;accent-color:var(--primary)}
   .naming-tag{flex:0 0 auto;font-size:11px;color:#b45309;font-weight:700}
@@ -147,6 +149,9 @@
   .btn-ghost{background:#f1f5f9;color:var(--text)}
   .btn-ghost:hover{background:#e2e8f0}
   .btn:disabled{opacity:.45;cursor:not-allowed}
+  .btn-primary.armed{background:var(--danger);animation:armPulse 1.2s infinite}
+  .btn-primary.armed:hover{background:#b91c1c}
+  @keyframes armPulse{0%,100%{box-shadow:0 0 0 0 rgba(220,38,38,.45)}50%{box-shadow:0 0 0 8px rgba(220,38,38,0)}}
 
   .settings{margin-top:20px;border-top:1px solid var(--border);padding-top:18px;display:grid;gap:15px}
   .set-row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
@@ -233,6 +238,7 @@
       <button class="btn btn-primary" id="recStart">开始录音</button>
       <button class="btn btn-ghost" id="recStop" disabled>停止并保存</button>
     </div>
+    <div class="arm-tip" id="armTip">音源已连接，当前不会录音；准备好后点红色「开始录音」才真正开始，录完点「结束并保存」，只保留这区间的声音</div>
 
     <label class="auto-name">
       <input type="checkbox" id="autoNameChk" checked>
@@ -332,7 +338,7 @@
   const targetInput=$('targetInput'), modeSeg=$('modeSeg'), intervalSeg=$('intervalSeg'), rateSeg=$('rateSeg'), volumeBar=$('volumeBar');
   const insideBar=$('insideBar');
   const recSrcSeg=$('recSrcSeg'), recDot=$('recDot'), recTime=$('recTime'), meterFill=$('meterFill');
-  const recStart=$('recStart'), recStop=$('recStop'), recSteps=$('recSteps'), recErr=$('recErr');
+  const recStart=$('recStart'), recStop=$('recStop'), recSteps=$('recSteps'), recErr=$('recErr'), armTip=$('armTip');
   const autoNameChk=$('autoNameChk');
   const micDeviceRow=$('micDeviceRow'), micDeviceSelect=$('micDeviceSelect'), sysNote=$('sysNote');
   const viewImport=$('viewImport'), viewRecord=$('viewRecord');
@@ -357,8 +363,10 @@
   };
 
   // ===== 录音状态 =====
+  // phase: idle（未连接）→ armed（已连接待命，不录音）→ recording（正在录制）
   const rec = {
     source: 'display',
+    phase: 'idle',
     recorder: null,
     stream: null,
     chunks: [],
@@ -633,19 +641,19 @@
   function renderRecSteps(){
     if(rec.source==='display'){
       recSteps.innerHTML =
-        '<li>点「开始录音」，在弹窗中选择 <b>音频所在的标签页</b>（Notion / 爱听写 / 同桌英语等任意网页均可），并勾选 <b>“同时分享标签页音频”</b></li>'+
-        '<li>切到该网页播放音频，电平条跳动即表示正在采集</li>'+
-        '<li>播完回本页点「停止并保存」，自动加入列表并开始循环</li>';
+        '<li>点「开始录音」，在弹窗中选择 <b>音频所在的标签页</b>（Notion / 爱听写 / 同桌英语等任意网页均可），并勾选 <b>“同时分享标签页音频”</b>——这一步只连接音源，<b>不会录音</b></li>'+
+        '<li>切到该网页把音频准备好，回本页点红色 <b>「● 开始录音」</b>，此刻才真正开始录，前面的空白不会被录进去</li>'+
+        '<li>录完点「结束并保存」，只保留这区间的声音，自动加入列表并开始循环</li>';
     }else if(rec.source==='mic'){
       recSteps.innerHTML =
-        '<li>点「开始录音」并允许麦克风权限；装了 BlackHole 等虚拟设备可在上方选择</li>'+
-        '<li>在网页或本地 App 播放音频，建议音量开大、环境安静</li>'+
-        '<li>点「停止并保存」，自动加入列表并开始循环（麦克风外录音质不如标签页直录）</li>';
+        '<li>点「开始录音」并允许麦克风权限（装了 BlackHole 可在上方选择），连接后处于待命，<b>不会录音</b></li>'+
+        '<li>准备好后点红色 <b>「● 开始录音」</b>才真正开始，录完点「结束并保存」</li>'+
+        '<li>只保存这区间的声音并自动加入列表（麦克风外录音质不如标签页直录）</li>';
     }else{
       if(platform==='windows'){
-        recSteps.innerHTML='<li>点开始录音，选「整个屏幕」并勾选「共享系统音频」</li>'+
-          '<li>在本地 App 播放，电平条跳动</li>'+
-          '<li>点停止并保存，自动加入列表并开始循环</li>';
+        recSteps.innerHTML='<li>点开始录音，选「整个屏幕」并勾选「共享系统音频」，此步只连接、不录音</li>'+
+          '<li>在本地 App 准备好，点红色「● 开始录音」才真正开始录</li>'+
+          '<li>点「结束并保存」，只保留这区间并自动加入列表</li>';
       }else{
         recSteps.innerHTML='<li>macOS 不支持直接内录本地 App，请先看下方说明</li>'+
           '<li>使用虚拟设备时切到「麦克风」模式并选中该设备；本地文件直接导入最省事</li>';
@@ -686,7 +694,10 @@
     stopMediaStream();
     rec.stream=null;
     rec.recorder=null;
+    rec.phase='idle';
     recDot.classList.remove('on');
+    armTip.classList.remove('show');
+    recStart.classList.remove('armed');
     document.body.classList.remove('is-recording');
   }
 
@@ -712,7 +723,8 @@
     })();
   }
 
-  async function startRecording(){
+  // 阶段一：连接音源（getDisplayMedia / getUserMedia），连上后只待命、不录音
+  async function connectSource(){
     clearErr(recErr);
     if(state.tracks.length>=10){
       showErr('播放列表已满（10 个），请先清空或删除。', recErr);
@@ -766,38 +778,59 @@
 
       rec.stream = captureStream;
       const audioOnly = new MediaStream(captureStream.getAudioTracks());
-      const mime = pickMime();
-      rec.chunks = [];
-      rec.recorder = new MediaRecorder(audioOnly, mime ? {mimeType:mime} : undefined);
 
-      rec.recorder.ondataavailable = e => { if(e.data && e.data.size) rec.chunks.push(e.data); };
-      rec.recorder.onstop = onRecorderStop;
-
-      // 用户从浏览器原生条上停止共享 → 同步结束录音
+      // 用户从浏览器原生条上停止共享：待命时直接收回，录音中则结束并保存
       captureStream.getAudioTracks()[0].addEventListener('ended', ()=>{
-        if(rec.recorder && rec.recorder.state !== 'inactive'){
+        if(rec.phase==='recording' && rec.recorder && rec.recorder.state !== 'inactive'){
           rec.recorder.stop();
+        }else if(rec.phase==='armed'){
+          cleanupRecSession();
+          render();
         }
       });
 
       setupMeter(audioOnly);
-      rec.recorder.start(250);
-      rec.seconds=0; recTime.textContent='00:00';
-      rec.timer=setInterval(()=>{
-        rec.seconds++;
-        recTime.textContent=fmt(rec.seconds);
-      },1000);
-
-      recDot.classList.add('on');
-      document.body.classList.add('is-recording');
-      recStart.disabled=true;
-      recStop.disabled=false;
+      rec.phase='armed';
+      armTip.classList.add('show');
+      recStart.classList.add('armed');
+      render();
     }catch(err){
       cleanupRecSession();
-      recStart.disabled=false;
-      recStop.disabled=true;
       showErr('录音失败：'+(err.message||err), recErr);
+      render();
     }
+  }
+
+  // 阶段二：用户准备好后真正开始录制，只录这之后的声音
+  function beginRecording(){
+    if(rec.phase!=='armed' || !rec.stream) return;
+    const audioOnly = new MediaStream(rec.stream.getAudioTracks());
+    const mime = pickMime();
+    rec.chunks = [];
+    rec.recorder = new MediaRecorder(audioOnly, mime ? {mimeType:mime} : undefined);
+    rec.recorder.ondataavailable = e => { if(e.data && e.data.size) rec.chunks.push(e.data); };
+    rec.recorder.onstop = onRecorderStop;
+
+    rec.recorder.start(250);
+    rec.seconds=0; recTime.textContent='00:00';
+    rec.timer=setInterval(()=>{
+      rec.seconds++;
+      recTime.textContent=fmt(rec.seconds);
+    },1000);
+
+    rec.phase='recording';
+    recDot.classList.add('on');
+    armTip.classList.remove('show');
+    recStart.classList.remove('armed');
+    document.body.classList.add('is-recording');
+    render();
+  }
+
+  // 待命时取消连接，不保存任何内容
+  function cancelConnect(){
+    if(rec.phase!=='armed') return;
+    cleanupRecSession();
+    render();
   }
 
   // ===== 英文自动命名（本地 Whisper，transformers.js 跑在 Worker 里） =====
@@ -896,14 +929,20 @@
 
   recSrcSeg.addEventListener('click', e=>{
     const btn=e.target.closest('button');
-    if(!btn || rec.recorder) return;
+    if(!btn || rec.phase!=='idle') return;
     rec.source = btn.dataset.v;
     recSrcSeg.querySelectorAll('button').forEach(b=>b.classList.toggle('active',b===btn));
     updateRecSourceUI();
     renderRecSteps();
   });
-  recStart.addEventListener('click', startRecording);
-  recStop.addEventListener('click', stopRecording);
+  recStart.addEventListener('click', ()=>{
+    if(rec.phase==='idle') connectSource();
+    else if(rec.phase==='armed') beginRecording();
+  });
+  recStop.addEventListener('click', ()=>{
+    if(rec.phase==='recording') stopRecording();
+    else if(rec.phase==='armed') cancelConnect();
+  });
 
   // ===== 设置绑定 =====
   playBtn.addEventListener('click', togglePlay);
@@ -1021,8 +1060,26 @@
     stopBtn.disabled=!state.tracks.length;
     resetBtn.disabled=!state.tracks.length;
 
+    // 录音按钮三态：idle 连接音源 / armed 待命可开始 / recording 录制中
+    if(rec.phase==='idle'){
+      recStart.textContent='开始录音';
+      recStart.disabled=false;
+      recStop.textContent='停止并保存';
+      recStop.disabled=true;
+    }else if(rec.phase==='armed'){
+      recStart.textContent='● 开始录音';
+      recStart.disabled=false;
+      recStop.textContent='取消';
+      recStop.disabled=false;
+    }else{
+      recStart.textContent='录音中…';
+      recStart.disabled=true;
+      recStop.textContent='结束并保存';
+      recStop.disabled=false;
+    }
+
     const recTab=document.querySelector('.view-tab[data-view="record"]');
-    if(recTab) recTab.classList.toggle('is-recording', !!rec.recorder);
+    if(recTab) recTab.classList.toggle('is-recording', rec.phase==='recording');
   }
 
   // ===== 子页面路由（hash 同步，刷新保持） =====
