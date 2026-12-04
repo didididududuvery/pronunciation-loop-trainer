@@ -963,10 +963,9 @@
       // 英文自动命名（异步识别，不阻塞循环播放）
       if(autoNameChk.checked) requestAutoName(state.tracks[newIndex], url);
 
-      // 录完直接开始循环
-      goTo(newIndex, true);
-      const p = audio.play();
-      if(p && p.catch) p.catch(()=>{ /* 自动播放被拦时等用户手动点 */ });
+      // 录完只选中、不自动播放；保持分享待命可继续录，全部录好后由用户自己点播放
+      goTo(newIndex, false);
+      state.playing = false;
     }
 
     if(streamAlive){
@@ -1174,7 +1173,7 @@
   render();
 
   // 调试/自检钩子（只读用途，不影响功能）
-  window.__trainer = { state: state, rec: rec };
+  window.__trainer = { state: state, rec: rec, audio: audio };
 })();
 </script>
 </body>
