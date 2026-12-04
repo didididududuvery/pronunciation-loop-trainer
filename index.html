@@ -4,6 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>雅思发音循环训练（导入 + 录音）</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%94%81%3C/text%3E%3C/svg%3E">
 <style>
   :root{
     --primary:#1d4ed8;
@@ -125,6 +126,11 @@
   }
   .track .ops button:hover{border-color:var(--primary);color:var(--primary)}
   .track .ops button.del:hover{border-color:var(--danger);color:var(--danger)}
+  input.name-edit{
+    flex:1;min-width:0;padding:6px 9px;border:1.5px solid var(--primary);border-radius:8px;
+    font-size:13.5px;font-weight:600;font-family:inherit;color:var(--text);
+  }
+  input.name-edit:focus{outline:none}
   .empty-list{font-size:13px;color:var(--muted);text-align:center;padding:18px 0}
 
   .count-row{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-top:20px}
@@ -243,7 +249,7 @@
 
     <label class="auto-name">
       <input type="checkbox" id="autoNameChk" checked>
-      <span>用识别到的英文自动命名（本地 Whisper 识别，首次需下载约 40MB 模型，之后缓存；识别失败则用时间命名）</span>
+      <span>用识别到的英文自动命名（本地 Whisper，首次需下载约 40MB 模型，之后缓存）；也可点列表里的 ✎ 或双击名称手动改名，手动名不会被覆盖</span>
     </label>
 
     <ol class="rec-steps" id="recSteps"></ol>
@@ -363,6 +369,7 @@
     countdown: 0,
     pendingIndex: null
   };
+  let editingIndex = null;   // 正在行内重命名的列表项，非 null 时暂停列表重建
 
   // ===== 录音状态 =====
   // phase: idle（未连接）→ armed（已连接待命，不录音）→ recording（正在录制）
@@ -371,6 +378,7 @@
     phase: 'idle',
     recorder: null,
     stream: null,
+    audioStream: null,
     chunks: [],
     timer: null,
     seconds: 0,
@@ -482,6 +490,7 @@
   }
 
   function clearAll(){
+    editingIndex=null;
     hardStop();
     state.tracks.forEach(t=>URL.revokeObjectURL(t.url));
     state.tracks=[]; state.currentIndex=0;
@@ -561,6 +570,7 @@
 
   // ===== 列表操作 =====
   function removeTrack(i){
+    editingIndex=null;
     if(i===state.currentIndex){
       hardStop();
       audio.removeAttribute('src'); audio.load();
@@ -578,6 +588,7 @@
   }
 
   function moveTrack(i, dir){
+    editingIndex=null;
     const j=i+dir;
     if(j<0||j>=state.tracks.length) return;
     const arr=state.tracks;
@@ -585,6 +596,33 @@
     if(state.currentIndex===i) state.currentIndex=j;
     else if(state.currentIndex===j) state.currentIndex=i;
     render();
+  }
+
+  // 行内重命名：双击名称或点 ✎ 进入，回车/失焦保存，Esc 取消；手动名不会被自动识别覆盖
+  function startNameEdit(li, t, i){
+    if(editingIndex!==null) return;
+    const nm = li.querySelector('.nm');
+    if(!nm) return;
+    editingIndex = i;
+    const input=document.createElement('input');
+    input.type='text'; input.className='name-edit'; input.value=t.name;
+    nm.replaceWith(input);
+    input.focus(); input.select();
+    let settled=false;
+    const finish=(save)=>{
+      if(settled) return; settled=true;
+      if(save){
+        const v=input.value.trim();
+        if(v){ t.name=v; t.manualName=true; }
+      }
+      editingIndex=null;
+      render();
+    };
+    input.addEventListener('keydown', e=>{
+      if(e.key==='Enter'){ e.preventDefault(); finish(true); }
+      else if(e.key==='Escape'){ e.preventDefault(); finish(false); }
+    });
+    input.addEventListener('blur', ()=>finish(true));
   }
 
   // ===== 方式二：录音 =====
@@ -697,6 +735,7 @@
     teardownMeter();
     stopMediaStream();
     rec.stream=null;
+    rec.audioStream=null;
     rec.recorder=null;
     rec.phase='idle';
     recDot.classList.remove('on');
@@ -781,19 +820,21 @@
       }
 
       rec.stream = captureStream;
-      const audioOnly = new MediaStream(captureStream.getAudioTracks());
+      rec.audioStream = new MediaStream(captureStream.getAudioTracks());
 
-      // 用户从浏览器原生条上停止共享：待命时直接收回，录音中则结束并保存
-      captureStream.getAudioTracks()[0].addEventListener('ended', ()=>{
+      // 任一轨道结束（用户停止分享 / 源标签页刷新、跳转、关闭 / 系统回收）：录音中先保存，再统一收回
+      const onTrackEnded = ()=>{
         if(rec.phase==='recording' && rec.recorder && rec.recorder.state !== 'inactive'){
-          rec.recorder.stop();
+          rec.recorder.stop();   // onRecorderStop 内会因流已不 live 而清理并提示
         }else if(rec.phase==='armed'){
           cleanupRecSession();
+          showErr('分享已被浏览器结束（源标签页可能刷新、跳转或被关闭）。已录段落都保留，点「开始录音」重新连接即可继续。', recErr);
           render();
         }
-      });
+      };
+      captureStream.getTracks().forEach(t=>t.addEventListener('ended', onTrackEnded));
 
-      setupMeter(audioOnly);
+      setupMeter(rec.audioStream);
       rec.phase='armed';
       armTip.classList.add('show');
       recStart.classList.add('armed');
@@ -807,8 +848,8 @@
 
   // 阶段二：用户准备好后真正开始录制，只录这之后的声音
   function beginRecording(){
-    if(rec.phase!=='armed' || !rec.stream) return;
-    const audioOnly = new MediaStream(rec.stream.getAudioTracks());
+    if(rec.phase!=='armed' || !rec.stream || !rec.audioStream) return;
+    const audioOnly = rec.audioStream;
     const mime = pickMime();
     rec.chunks = [];
     rec.recorder = new MediaRecorder(audioOnly, mime ? {mimeType:mime} : undefined);
@@ -861,7 +902,7 @@
       const track=state.tracks.find(t=>t.nameId===msg.id);
       if(!track) return;
       track.naming=false;
-      if(msg.type==='result' && msg.text){
+      if(!track.manualName && msg.type==='result' && msg.text){
         const title=buildNameFromText(msg.text);
         if(title) track.name=title;
       }
@@ -934,8 +975,9 @@
       armTip.classList.add('show');
       recStart.classList.add('armed');
     }else{
-      // 分享已被系统/用户断开，彻底收回
+      // 分享已被系统/浏览器结束：保存本段后收回，并提示可一键重连
       cleanupRecSession();
+      showErr('分享已被浏览器结束，本段已保存。点「开始录音」可重新连接继续录，已有段落不会丢。', recErr);
     }
     render();
   }
@@ -1009,7 +1051,7 @@
       const li=document.createElement('li');
       li.className='track'+(i===state.currentIndex?' active':'');
       li.addEventListener('click', e=>{
-        if(e.target.closest('.ops')) return;
+        if(e.target.closest('.ops, input.name-edit')) return;
         if(i===state.currentIndex){ togglePlay(); return; }
         clearErr();
         goTo(i, true);
@@ -1022,6 +1064,7 @@
 
       const nm=document.createElement('span');
       nm.className='nm'; nm.textContent=t.name; nm.title=t.name;
+      nm.addEventListener('dblclick', e=>{ e.stopPropagation(); startNameEdit(li,t,i); });
 
       let namingTag=null;
       if(t.naming){
@@ -1036,13 +1079,15 @@
 
       const ops=document.createElement('span');
       ops.className='ops';
+      const edit=document.createElement('button'); edit.textContent='✎'; edit.title='重命名';
+      edit.addEventListener('click', e=>{ e.stopPropagation(); startNameEdit(li,t,i); });
       const up=document.createElement('button'); up.textContent='↑'; up.title='上移';
       up.addEventListener('click',()=>moveTrack(i,-1));
       const dn=document.createElement('button'); dn.textContent='↓'; dn.title='下移';
       dn.addEventListener('click',()=>moveTrack(i,1));
       const del=document.createElement('button'); del.textContent='×'; del.className='del'; del.title='删除';
       del.addEventListener('click',()=>removeTrack(i));
-      ops.append(up,dn,del);
+      ops.append(edit,up,dn,del);
 
       li.append(idx,nm,namingTag,cnt,ops);
       trackList.appendChild(li);
@@ -1052,7 +1097,7 @@
   }
 
   function render(){
-    renderList();
+    if(editingIndex===null) renderList();
     totalCount.textContent=state.target;
 
     const cur = state.tracks[state.currentIndex];
@@ -1127,6 +1172,9 @@
   renderRecSteps();
   switchView(location.hash.slice(1));
   render();
+
+  // 调试/自检钩子（只读用途，不影响功能）
+  window.__trainer = { state: state, rec: rec };
 })();
 </script>
 </body>
