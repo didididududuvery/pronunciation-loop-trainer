@@ -107,6 +107,7 @@
   li.track{
     display:flex;align-items:center;gap:10px;padding:10px 12px;
     border:1px solid var(--border);border-radius:12px;background:#fbfdff;
+    cursor:pointer;
   }
   li.track.active{border-color:var(--primary);background:var(--primary-soft)}
   .track .idx{
@@ -238,7 +239,7 @@
       <button class="btn btn-primary" id="recStart">开始录音</button>
       <button class="btn btn-ghost" id="recStop" disabled>停止并保存</button>
     </div>
-    <div class="arm-tip" id="armTip">音源已连接，当前不会录音；准备好后点红色「开始录音」才真正开始，录完点「结束并保存」，只保留这区间的声音</div>
+    <div class="arm-tip" id="armTip">音源已连接，当前不会录音；点红色「开始录音」开始，点「结束并保存」保存本段并自动回到待命，可在同一页面连续录多段；全部录完点「结束分享」才断开连接</div>
 
     <label class="auto-name">
       <input type="checkbox" id="autoNameChk" checked>
@@ -289,6 +290,7 @@
         <div class="seg" id="modeSeg">
           <button data-v="round" class="active">整套轮播</button>
           <button data-v="single">逐个练满</button>
+          <button data-v="loop">单曲循环</button>
         </div>
       </div>
       <div class="set-row">
@@ -443,7 +445,7 @@
 
   function togglePlay(){
     if(!state.tracks.length) return;
-    if(allDone()) return;
+    if(allDone() && state.mode!=='loop') return;
     if(state.playing || state.waiting){
       if(state.waiting){ clearTimeout(state.waitTimer); state.waitTimer=null; state.waiting=false; }
       audio.pause();
@@ -490,6 +492,7 @@
 
   function pickNext(){
     const n = state.tracks.length;
+    if(state.mode==='loop') return state.currentIndex;
     if(state.mode==='single'){
       if(state.tracks[state.currentIndex].done < state.target) return state.currentIndex;
       for(let i=0;i<n;i++){ if(state.tracks[i].done<state.target) return i; }
@@ -527,6 +530,7 @@
   // ===== 音频事件 =====
   audio.addEventListener('ended', ()=>{
     state.tracks[state.currentIndex].done++;
+    if(state.mode==='loop'){ goTo(state.currentIndex, true); render(); return; }
     if(allDone()){ hardStop(); render(); return; }
     const nxt = pickNext();
     if(nxt<0){ hardStop(); render(); return; }
@@ -540,6 +544,7 @@
     render();
   });
   audio.addEventListener('timeupdate', render);
+  audio.googleplay? no. Keep standard.
   audio.addEventListener('loadedmetadata', render);
   audio.addEventListener('durationchange', render);
   audio.addEventListener('error', ()=>{
@@ -642,18 +647,18 @@
     if(rec.source==='display'){
       recSteps.innerHTML =
         '<li>点「开始录音」，在弹窗中选择 <b>音频所在的标签页</b>（Notion / 爱听写 / 同桌英语等任意网页均可），并勾选 <b>“同时分享标签页音频”</b>——这一步只连接音源，<b>不会录音</b></li>'+
-        '<li>切到该网页把音频准备好，回本页点红色 <b>「● 开始录音」</b>，此刻才真正开始录，前面的空白不会被录进去</li>'+
-        '<li>录完点「结束并保存」，只保留这区间的声音，自动加入列表并开始循环</li>';
+        '<li>点红色 <b>「● 开始录音」</b>开始，点「结束并保存」保存本段；保存后<b>分享不断开、自动回到待命</b>，可在同一页面连续录多段，无需重新选择标签页</li>'+
+        '<li>全部录完点 <b>「结束分享」</b>才断开连接；每段只保留各自区间的声音，自动加入列表</li>';
     }else if(rec.source==='mic'){
       recSteps.innerHTML =
         '<li>点「开始录音」并允许麦克风权限（装了 BlackHole 可在上方选择），连接后处于待命，<b>不会录音</b></li>'+
-        '<li>准备好后点红色 <b>「● 开始录音」</b>才真正开始，录完点「结束并保存」</li>'+
-        '<li>只保存这区间的声音并自动加入列表（麦克风外录音质不如标签页直录）</li>';
+        '<li>点红色「● 开始录音」开始，点「结束并保存」保存本段并自动回到待命，可连续录多段</li>'+
+        '<li>全部录完点「结束分享」断开；每段自动加入列表（麦克风外录音质不如标签页直录）</li>';
     }else{
       if(platform==='windows'){
         recSteps.innerHTML='<li>点开始录音，选「整个屏幕」并勾选「共享系统音频」，此步只连接、不录音</li>'+
-          '<li>在本地 App 准备好，点红色「● 开始录音」才真正开始录</li>'+
-          '<li>点「结束并保存」，只保留这区间并自动加入列表</li>';
+          '<li>点红色「● 开始录音」开始，点「结束并保存」保存本段并自动回到待命，可连续录多段</li>'+
+          '<li>全部录完点「结束分享」断开，每段自动加入列表</li>';
       }else{
         recSteps.innerHTML='<li>macOS 不支持直接内录本地 App，请先看下方说明</li>'+
           '<li>使用虚拟设备时切到「麦克风」模式并选中该设备；本地文件直接导入最省事</li>';
@@ -826,9 +831,9 @@
     render();
   }
 
-  // 待命时取消连接，不保存任何内容
-  function cancelConnect(){
-    if(rec.phase!=='armed') return;
+  // 全部录完后主动结束分享、断开连接（已保存的段落不受影响）
+  function endShare(){
+    if(rec.phase==='idle') return;
     cleanupRecSession();
     render();
   }
@@ -886,7 +891,8 @@
   }
 
   function onRecorderStop(){
-    const mime = rec.recorder.mimeType || 'audio/webm';
+    const recorder = rec.recorder;
+    const mime = (recorder && recorder.mimeType) || 'audio/webm';
     const blob = new Blob(rec.chunks, {type:mime});
     const url = URL.createObjectURL(blob);
     const now = new Date();
@@ -894,30 +900,44 @@
     const mm=String(now.getMinutes()).padStart(2,'0');
     const label = '录音 '+hh+':'+mm;
 
-    cleanupRecSession();
-    recStart.disabled=false;
-    recStop.disabled=true;
+    // 停掉“录制中”的计时与状态，但保留 stream / 电平，分享不断开
+    if(rec.timer){ clearInterval(rec.timer); rec.timer=null; }
+    rec.seconds=0; recTime.textContent='00:00';
+    recDot.classList.remove('on');
+    document.body.classList.remove('is-recording');
+    rec.recorder=null;
+    rec.chunks=[];
+
+    // 录制中若用户从浏览器原生条停止了分享，流可能已经断开
+    const streamAlive = !!(rec.stream && rec.stream.getAudioTracks().some(t=>t.readyState==='live'));
 
     if(blob.size < 800){
       URL.revokeObjectURL(url);
       showErr('录音内容为空或过短，没有保存，请确认音频在播放后重试。', recErr);
-      render();
-      return;
+    }else{
+      state.tracks.push({ name:label, url:url, done:0, naming:false, nameId:null });
+      const newIndex = state.tracks.length-1;
+      state.currentIndex = newIndex;
+      clearErr();
+
+      // 英文自动命名（异步识别，不阻塞循环播放）
+      if(autoNameChk.checked) requestAutoName(state.tracks[newIndex], url);
+
+      // 录完直接开始循环
+      goTo(newIndex, true);
+      const p = audio.play();
+      if(p && p.catch) p.catch(()=>{ /* 自动播放被拦时等用户手动点 */ });
     }
 
-    state.tracks.push({ name:label, url:url, done:0, naming:false, nameId:null });
-    const newIndex = state.tracks.length-1;
-    state.currentIndex = newIndex;
-    clearErr();
-    render();
-
-    // 英文自动命名（异步识别，不阻塞循环播放）
-    if(autoNameChk.checked) requestAutoName(state.tracks[newIndex], url);
-
-    // 录完直接开始循环
-    goTo(newIndex, true);
-    const p = audio.play();
-    if(p && p.catch) p.catch(()=>{ /* 自动播放被拦时等用户手动点 */ });
+    if(streamAlive){
+      // 回到待命，保持分享连接，可直接录下一段
+      rec.phase='armed';
+      armTip.classList.add('show');
+      recStart.classList.add('armed');
+    }else{
+      // 分享已被系统/用户断开，彻底收回
+      cleanupRecSession();
+    }
     render();
   }
 
@@ -941,7 +961,7 @@
   });
   recStop.addEventListener('click', ()=>{
     if(rec.phase==='recording') stopRecording();
-    else if(rec.phase==='armed') cancelConnect();
+    else if(rec.phase==='armed') endShare();
   });
 
   // ===== 设置绑定 =====
@@ -989,6 +1009,14 @@
     state.tracks.forEach((t,i)=>{
       const li=document.createElement('li');
       li.className='track'+(i===state.currentIndex?' active':'');
+      li.addEventListener('click', e=>{
+        if(e.target.closest('.ops')) return;
+        if(i===state.currentIndex){ togglePlay(); return; }
+        clearErr();
+        goTo(i, true);
+        state.playing=true;
+        render();
+      });
 
       const idx=document.createElement('span');
       idx.className='idx'; idx.textContent=(i+1);
@@ -1048,7 +1076,7 @@
       statusBadge.textContent='全部完成 '+state.target+' 遍 🎉';
       statusBadge.className='badge done';
     }else if(state.playing){
-      statusBadge.textContent = state.mode==='round' ? '轮播播放中' : '逐个攻克中';
+      statusBadge.textContent = state.mode==='loop' ? '单曲循环中' : (state.mode==='round' ? '轮播播放中' : '逐个攻克中');
       statusBadge.className='badge run';
     }else{
       statusBadge.textContent = sumDone>0 ? '已暂停' : '待开始';
@@ -1056,7 +1084,7 @@
     }
 
     playBtn.textContent=(state.playing||state.waiting)?'暂停':'播放';
-    playBtn.disabled=!state.tracks.length||allDone();
+    playBtn.disabled=!state.tracks.length||(allDone()&&state.mode!=='loop');
     stopBtn.disabled=!state.tracks.length;
     resetBtn.disabled=!state.tracks.length;
 
@@ -1069,7 +1097,7 @@
     }else if(rec.phase==='armed'){
       recStart.textContent='● 开始录音';
       recStart.disabled=false;
-      recStop.textContent='取消';
+      recStop.textContent='结束分享';
       recStop.disabled=false;
     }else{
       recStart.textContent='录音中…';
