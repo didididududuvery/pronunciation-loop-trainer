@@ -131,7 +131,7 @@
   .count{font-size:40px;font-weight:800;letter-spacing:-1px;line-height:1}
   .count .total{font-size:17px;color:var(--muted);font-weight:600}
   .badge{font-size:12.5px;font-weight:700;padding:6px 12px;border-radius:999px;background:#f1f5f9;color:var(--muted)}
-  .badge.run{background:#dcfce7;color:var(--success)}
+  .badge.run{background:#dcfce7;color:#var(--success)}
   .badge.wait{background:#fef3c7;color:#b45309}
   .badge.done{background:var(--primary-soft);color:var(--primary)}
 
@@ -544,7 +544,6 @@
     render();
   });
   audio.addEventListener('timeupdate', render);
-  audio.googleplay? no. Keep standard.
   audio.addEventListener('loadedmetadata', render);
   audio.addEventListener('durationchange', render);
   audio.addEventListener('error', ()=>{
