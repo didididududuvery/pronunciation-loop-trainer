@@ -78,6 +78,9 @@
   .meter{flex:1;height:9px;background:#e5edf8;border-radius:99px;overflow:hidden}
   .meter-fill{height:100%;width:0;background:linear-gradient(90deg,#22c55e 0%,#eab308 60%,#ef4444 100%);transition:width .08s}
   .rec-btns{display:flex;gap:10px;margin-top:16px}
+  .auto-name{display:flex;align-items:flex-start;gap:8px;font-size:12.5px;color:#334155;margin-top:14px;line-height:1.6;cursor:pointer}
+  .auto-name input{margin-top:2px;accent-color:var(--primary)}
+  .naming-tag{flex:0 0 auto;font-size:11px;color:#b45309;font-weight:700}
   .rec-steps{margin:16px 0 0;padding-left:18px;color:var(--muted);font-size:12.5px;line-height:1.9}
   .rec-steps b{color:#334155}
   .mic-device-row{display:none;align-items:center;gap:10px;margin-top:14px;flex-wrap:wrap}
@@ -231,6 +234,11 @@
       <button class="btn btn-ghost" id="recStop" disabled>停止并保存</button>
     </div>
 
+    <label class="auto-name">
+      <input type="checkbox" id="autoNameChk" checked>
+      <span>用识别到的英文自动命名（本地 Whisper 识别，首次需下载约 40MB 模型，之后缓存；识别失败则用时间命名）</span>
+    </label>
+
     <ol class="rec-steps" id="recSteps"></ol>
     <div class="err" id="recErr"></div>
   </div>
@@ -325,6 +333,7 @@
   const insideBar=$('insideBar');
   const recSrcSeg=$('recSrcSeg'), recDot=$('recDot'), recTime=$('recTime'), meterFill=$('meterFill');
   const recStart=$('recStart'), recStop=$('recStop'), recSteps=$('recSteps'), recErr=$('recErr');
+  const autoNameChk=$('autoNameChk');
   const micDeviceRow=$('micDeviceRow'), micDeviceSelect=$('micDeviceSelect'), sysNote=$('sysNote');
   const viewImport=$('viewImport'), viewRecord=$('viewRecord');
 
@@ -635,7 +644,7 @@
     }else{
       if(platform==='windows'){
         recSteps.innerHTML='<li>点开始录音，选「整个屏幕」并勾选「共享系统音频」</li>'+
-          '<li>在本地 App 播放，电平条跳动即正在采集</li>'+
+          '<li>在本地 App 播放，电平条跳动</li>'+
           '<li>点停止并保存，自动加入列表并开始循环</li>';
       }else{
         recSteps.innerHTML='<li>macOS 不支持直接内录本地 App，请先看下方说明</li>'+
@@ -791,6 +800,58 @@
     }
   }
 
+  // ===== 英文自动命名（本地 Whisper，transformers.js 跑在 Worker 里） =====
+  let nameWorker=null, nameReqId=0;
+  function getNameWorker(){
+    if(nameWorker) return nameWorker;
+    const workerSrc =
+      "let transcriber=null;"+
+      "self.onmessage=async(e)=>{"+
+      "  const {type,url,id}=e.data;"+
+      "  if(type!=='recognize')return;"+
+      "  try{"+
+      "    if(!transcriber){"+
+      "      const m=await import('https://fastly.jsdelivr.net/npm/@xenova/transformers@2.17.2');"+
+      "      transcriber=await m.pipeline('automatic-speech-recognition','Xenova/whisper-tiny.en');"+
+      "    }"+
+      "    const out=await transcriber(url,{chunk_length_s:30,stride_length_s:5});"+
+      "    self.postMessage({type:'result',id,text:out.text||''});"+
+      "  }catch(err){ self.postMessage({type:'error',id,message:String((err&&err.message)||err)}); }"+
+      "};";
+    nameWorker = new Worker(URL.createObjectURL(new Blob([workerSrc],{type:'text/javascript'})), {type:'module'});
+    nameWorker.onmessage = e => {
+      const msg=e.data;
+      const track=state.tracks.find(t=>t.nameId===msg.id);
+      if(!track) return;
+      track.naming=false;
+      if(msg.type==='result' && msg.text){
+        const title=buildNameFromText(msg.text);
+        if(title) track.name=title;
+      }
+      render();
+    };
+    return nameWorker;
+  }
+
+  function buildNameFromText(text){
+    const cleaned=text.replace(/[\\/:*?"<>|]+/g,' ').replace(/\s+/g,' ').trim();
+    if(!cleaned) return '';
+    const words=cleaned.split(' ').slice(0,6);
+    let name=words.join(' ');
+    if(name.length>42) name=name.slice(0,42).trim();
+    return name;
+  }
+
+  function requestAutoName(track, blobUrl){
+    track.naming=true;
+    track.nameId=++nameReqId;
+    try{
+      getNameWorker().postMessage({type:'recognize',id:track.nameId,url:blobUrl});
+    }catch(err){
+      track.naming=false;
+    }
+  }
+
   function onRecorderStop(){
     const mime = rec.recorder.mimeType || 'audio/webm';
     const blob = new Blob(rec.chunks, {type:mime});
@@ -811,11 +872,14 @@
       return;
     }
 
-    state.tracks.push({ name:label, url:url, done:0 });
+    state.tracks.push({ name:label, url:url, done:0, naming:false, nameId:null });
     const newIndex = state.tracks.length-1;
     state.currentIndex = newIndex;
     clearErr();
     render();
+
+    // 英文自动命名（异步识别，不阻塞循环播放）
+    if(autoNameChk.checked) requestAutoName(state.tracks[newIndex], url);
 
     // 录完直接开始循环
     goTo(newIndex, true);
@@ -893,6 +957,13 @@
       const nm=document.createElement('span');
       nm.className='nm'; nm.textContent=t.name; nm.title=t.name;
 
+      let namingTag=null;
+      if(t.naming){
+        namingTag=document.createElement('span');
+        namingTag.className='naming-tag';
+        namingTag.textContent='识别命名中…';
+      }
+
       const cnt=document.createElement('span');
       cnt.className='cnt';
       cnt.textContent=Math.min(t.done,state.target)+'/'+state.target;
@@ -907,7 +978,7 @@
       del.addEventListener('click',()=>removeTrack(i));
       ops.append(up,dn,del);
 
-      li.append(idx,nm,cnt,ops);
+      li.append(idx,nm,namingTag,cnt,ops);
       trackList.appendChild(li);
     });
     listNum.textContent=state.tracks.length;
