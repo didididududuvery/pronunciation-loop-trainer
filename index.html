@@ -1,0 +1,978 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>雅思发音循环训练（导入 + 录音）</title>
+<style>
+  :root{
+    --primary:#1d4ed8;
+    --primary-dark:#1e40af;
+    --primary-soft:#dbeafe;
+    --bg:#eef2f9;
+    --card:#ffffff;
+    --text:#0f172a;
+    --muted:#64748b;
+    --border:#e2e8f0;
+    --success:#059669;
+    --danger:#dc2626;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html{-webkit-text-size-adjust:100%}
+  body{
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+    background:radial-gradient(1200px 600px at 50% -10%,#dbeafe 0%,#eef2f9 55%);
+    color:var(--text);min-height:100vh;padding:32px 16px 48px;
+  }
+  .wrap{max-width:760px;margin:0 auto}
+  header{text-align:center;margin-bottom:24px}
+  header h1{font-size:26px;font-weight:800;letter-spacing:.5px}
+  header .sub{display:block;margin-top:8px;color:var(--muted);font-size:14px}
+
+  .way-tag{display:block;font-size:12.5px;font-weight:800;color:var(--primary);letter-spacing:1px;margin:0 0 8px 4px}
+
+  /* 子页面导航 */
+  .view-nav{display:flex;gap:10px;margin-bottom:20px}
+  .view-tab{
+    flex:1;display:flex;align-items:center;justify-content:center;gap:8px;
+    padding:15px 10px;border-radius:14px;border:1.5px solid var(--border);
+    background:#fff;font-size:15px;font-weight:700;color:var(--muted);
+    cursor:pointer;font-family:inherit;transition:.16s;position:relative;
+  }
+  .view-tab .vt-icon{font-size:18px}
+  .view-tab:hover{border-color:var(--primary);color:var(--primary)}
+  .view-tab.active{background:var(--primary);border-color:var(--primary);color:#fff;box-shadow:0 8px 20px rgba(29,78,216,.25)}
+  .tab-dot{display:none;position:absolute;top:9px;right:12px;width:8px;height:8px;border-radius:50%;background:#fca5a5}
+  .view-tab.is-recording .tab-dot{display:block}
+  .view[hidden]{display:none}
+
+  /* 导入区 */
+  .drop{
+    border:2px dashed #93b4f0;background:rgba(255,255,255,.7);border-radius:16px;
+    padding:26px 20px;text-align:center;cursor:pointer;transition:.18s;
+  }
+  .drop:hover,.drop.drag{border-color:var(--primary);background:var(--primary-soft)}
+  .drop .icon{font-size:30px;line-height:1}
+  .drop .main{display:block;margin-top:10px;font-size:15px;font-weight:600}
+  .drop .hint{display:block;margin-top:6px;font-size:12.5px;color:var(--muted)}
+  #fileInput{display:none}
+
+  /* 通用卡片 */
+  .card{
+    background:var(--card);border-radius:18px;padding:22px;margin-top:18px;
+    box-shadow:0 12px 34px rgba(15,23,42,.08);
+  }
+  .card.locked{opacity:.55;pointer-events:none;transition:opacity .2s}
+
+  /* 录音卡 */
+  .rec-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:14px}
+  .rec-head .t{font-size:15px;font-weight:800}
+  .seg{display:flex;gap:4px;background:#f1f5f9;padding:4px;border-radius:10px}
+  .seg button{border:0;background:transparent;padding:7px 12px;border-radius:8px;cursor:pointer;font-size:13px;font-weight:600;color:var(--muted);font-family:inherit}
+  .seg button.active{background:#fff;color:var(--primary);box-shadow:0 1px 3px rgba(0,0,0,.1)}
+  .rec-meter-row{display:flex;align-items:center;gap:12px;margin-top:6px}
+  .rec-dot{flex:0 0 13px;width:13px;height:13px;border-radius:50%;background:#cbd5e1}
+  .rec-dot.on{background:var(--danger);animation:pulse 1s infinite}
+  @keyframes pulse{0%,100%{opacity:1}50%{opacity:.25}}
+  .rec-time{flex:0 0 62px;font-size:18px;font-weight:800;font-variant-numeric:tabular-nums}
+  .meter{flex:1;height:9px;background:#e5edf8;border-radius:99px;overflow:hidden}
+  .meter-fill{height:100%;width:0;background:linear-gradient(90deg,#22c55e 0%,#eab308 60%,#ef4444 100%);transition:width .08s}
+  .rec-btns{display:flex;gap:10px;margin-top:16px}
+  .rec-steps{margin:16px 0 0;padding-left:18px;color:var(--muted);font-size:12.5px;line-height:1.9}
+  .rec-steps b{color:#334155}
+  .mic-device-row{display:none;align-items:center;gap:10px;margin-top:14px;flex-wrap:wrap}
+  .mic-device-row.show{display:flex}
+  .mic-device-row label{font-size:13px;font-weight:600;color:#334155}
+  .mic-device-row select{
+    flex:1;min-width:170px;padding:9px 10px;border:1px solid var(--border);border-radius:10px;
+    font-size:13px;font-weight:600;color:var(--text);background:#fff;font-family:inherit;cursor:pointer;
+  }
+  .mic-device-row select:focus{outline:2px solid var(--primary);border-color:transparent}
+  .sys-note{display:none;margin-top:14px;padding:14px 16px;border-radius:12px;background:#f8fafc;border:1px solid var(--border);font-size:12.5px;color:#334155;line-height:1.85}
+  .sys-note.show{display:block}
+  .sys-note .nt{display:block;font-weight:800;font-size:13px;margin-bottom:6px}
+  .sys-note ol{padding-left:18px}
+  .sys-note b{color:var(--primary)}
+
+  /* 播放列表 */
+  .list-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
+  .list-head .t{font-size:14px;font-weight:700}
+  .list-head .clear-btn{border:0;background:transparent;color:var(--danger);font-size:12.5px;font-weight:700;cursor:pointer;font-family:inherit}
+  ul.tracks{list-style:none;display:flex;flex-direction:column;gap:8px;max-height:280px;overflow-y:auto}
+  li.track{
+    display:flex;align-items:center;gap:10px;padding:10px 12px;
+    border:1px solid var(--border);border-radius:12px;background:#fbfdff;
+  }
+  li.track.active{border-color:var(--primary);background:var(--primary-soft)}
+  .track .idx{
+    flex:0 0 24px;height:24px;border-radius:50%;background:#eef2f9;color:var(--muted);
+    font-size:12px;font-weight:800;display:flex;align-items:center;justify-content:center;
+  }
+  li.track.active .idx{background:var(--primary);color:#fff}
+  .track .nm{flex:1;min-width:0;font-size:13.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .track .cnt{flex:0 0 52px;font-size:12px;font-weight:700;color:var(--muted);text-align:right;font-variant-numeric:tabular-nums}
+  li.track.active .cnt{color:var(--primary)}
+  .track .ops{flex:0 0 auto;display:flex;gap:4px}
+  .track .ops button{
+    width:26px;height:26px;border:1px solid var(--border);background:#fff;border-radius:8px;
+    cursor:pointer;font-size:12px;color:var(--muted);line-height:1;font-family:inherit;
+  }
+  .track .ops button:hover{border-color:var(--primary);color:var(--primary)}
+  .track .ops button.del:hover{border-color:var(--danger);color:var(--danger)}
+  .empty-list{font-size:13px;color:var(--muted);text-align:center;padding:18px 0}
+
+  .count-row{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-top:20px}
+  .count{font-size:40px;font-weight:800;letter-spacing:-1px;line-height:1}
+  .count .total{font-size:17px;color:var(--muted);font-weight:600}
+  .badge{font-size:12.5px;font-weight:700;padding:6px 12px;border-radius:999px;background:#f1f5f9;color:var(--muted)}
+  .badge.run{background:#dcfce7;color:var(--success)}
+  .badge.wait{background:#fef3c7;color:#b45309}
+  .badge.done{background:var(--primary-soft);color:var(--primary)}
+
+  .bar{height:8px;background:#e5edf8;border-radius:99px;overflow:hidden;margin-top:14px;cursor:pointer}
+  .bar .fill{height:100%;width:0;background:linear-gradient(90deg,#60a5fa,#1d4ed8);border-radius:99px;transition:width .15s linear}
+  .bar.inside{margin-top:16px}
+  .time-row{display:flex;justify-content:space-between;margin-top:8px;font-size:12.5px;color:var(--muted);font-variant-numeric:tabular-nums}
+
+  .controls{display:flex;gap:10px;margin-top:20px}
+  .btn{
+    border:0;border-radius:12px;font-size:15px;font-weight:700;cursor:pointer;
+    padding:13px 18px;transition:.15s;font-family:inherit;
+  }
+  .btn-primary{flex:1;background:var(--primary);color:#fff}
+  .btn-primary:hover{background:var(--primary-dark)}
+  .btn-ghost{background:#f1f5f9;color:var(--text)}
+  .btn-ghost:hover{background:#e2e8f0}
+  .btn:disabled{opacity:.45;cursor:not-allowed}
+
+  .settings{margin-top:20px;border-top:1px solid var(--border);padding-top:18px;display:grid;gap:15px}
+  .set-row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+  .set-label{font-size:13.5px;font-weight:600;color:#334155}
+  .num-input{
+    width:84px;padding:9px 10px;border:1px solid var(--border);border-radius:10px;
+    font-size:14px;font-weight:700;text-align:center;font-family:inherit;color:var(--text);
+  }
+  .num-input:focus{outline:2px solid var(--primary);border-color:transparent}
+  input[type=range]{width:130px;accent-color:var(--primary);cursor:pointer}
+
+  .foot-tip{display:block;text-align:center;margin-top:20px;font-size:12px;color:var(--muted);line-height:1.8}
+  .err{display:none;margin-top:14px;background:#fef2f2;color:var(--danger);font-size:13px;padding:10px 14px;border-radius:10px;font-weight:600}
+  .err.show{display:block}
+
+  /* 录音进行中：锁播放区，防止回授 */
+  .is-recording #playerCard{opacity:.5;pointer-events:none}
+
+  @media (max-width:520px){
+    body{padding:22px 12px 36px}
+    .card{padding:18px 14px}
+    .count{font-size:32px}
+    .controls .btn{padding:13px 10px;font-size:14px}
+    .track .ops button{width:24px;height:24px}
+    .track .cnt{flex-basis:44px}
+    input[type=range]{width:100px}
+    .seg button{padding:7px 9px;font-size:12.5px}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>雅思发音循环训练</h1>
+    <span class="sub">本地导入 / 在线录音，两种方式采集，自动循环 50 遍</span>
+  </header>
+
+  <!-- ===== 子页面导航 ===== -->
+  <nav class="view-nav">
+    <button class="view-tab active" data-view="import" type="button">
+      <span class="vt-icon">📁</span><span>导入音频</span><i class="tab-dot"></i>
+    </button>
+    <button class="view-tab" data-view="record" type="button">
+      <span class="vt-icon">🎙️</span><span>录音采集</span><i class="tab-dot"></i>
+    </button>
+  </nav>
+
+  <!-- ===== 子页面一：文件导入 ===== -->
+  <section class="view" id="viewImport">
+    <div class="drop" id="dropZone">
+      <div class="icon">🎧</div>
+      <span class="main">点击选择音频（可多选），或把多个文件拖到这里</span>
+      <span class="hint">MP3 / WAV / M4A / AAC / OGG 等，最多 10 个，可继续追加</span>
+    </div>
+    <input type="file" id="fileInput" accept="audio/*" multiple>
+  </section>
+
+  <!-- ===== 子页面二：录音采集 ===== -->
+  <section class="view" id="viewRecord" hidden>
+  <div class="card">
+    <div class="rec-head">
+      <span class="t">录音采集（任意网页 / 本地 App 音频，无需下载）</span>
+      <div class="seg" id="recSrcSeg">
+        <button data-v="display" class="active">标签页声音</button>
+        <button data-v="mic">麦克风</button>
+        <button data-v="system">系统声音</button>
+      </div>
+    </div>
+
+    <div class="mic-device-row" id="micDeviceRow">
+      <label for="micDeviceSelect">录音输入设备</label>
+      <select id="micDeviceSelect"></select>
+    </div>
+
+    <div class="sys-note" id="sysNote"></div>
+
+    <div class="rec-meter-row">
+      <span class="rec-dot" id="recDot"></span>
+      <span class="rec-time" id="recTime">00:00</span>
+      <div class="meter"><div class="meter-fill" id="meterFill"></div></div>
+    </div>
+
+    <div class="rec-btns">
+      <button class="btn btn-primary" id="recStart">开始录音</button>
+      <button class="btn btn-ghost" id="recStop" disabled>停止并保存</button>
+    </div>
+
+    <ol class="rec-steps" id="recSteps"></ol>
+    <div class="err" id="recErr"></div>
+  </div>
+  </section>
+
+  <!-- ===== 播放列表与循环控制（两个子页面共用） ===== -->
+  <div class="card" id="playerCard">
+    <div class="list-head">
+      <span class="t">播放列表（<span id="listNum">0</span>/10）</span>
+      <button class="clear-btn" id="clearBtn">清空列表</button>
+    </div>
+    <ul class="tracks" id="trackList"></ul>
+    <div class="empty-list" id="emptyList">还没有音频，导入或录音后会出现在这里</div>
+
+    <div class="count-row">
+      <div class="count"><span id="curCount">1</span><span class="total"> / <span id="totalCount">50</span> 遍（当前音频）</span></div>
+      <span class="badge" id="statusBadge">待开始</span>
+    </div>
+
+    <div class="bar" id="totalBar"><div class="fill" id="totalFill"></div></div>
+    <div class="bar inside" id="insideBar"><div class="fill" id="insideFill"></div></div>
+    <div class="time-row">
+      <span id="curTime">00:00</span>
+      <span id="durTime">00:00</span>
+    </div>
+
+    <div class="err" id="errBox"></div>
+
+    <div class="controls">
+      <button class="btn btn-primary" id="playBtn" disabled>播放</button>
+      <button class="btn btn-ghost" id="stopBtn" disabled>停止</button>
+      <button class="btn btn-ghost" id="resetBtn" disabled>计数清零</button>
+    </div>
+
+    <div class="settings">
+      <div class="set-row">
+        <span class="set-label">每个音频目标遍数</span>
+        <input type="number" class="num-input" id="targetInput" min="1" max="999" value="50">
+      </div>
+      <div class="set-row">
+        <span class="set-label">循环方式</span>
+        <div class="seg" id="modeSeg">
+          <button data-v="round" class="active">整套轮播</button>
+          <button data-v="single">逐个练满</button>
+        </div>
+      </div>
+      <div class="set-row">
+        <span class="set-label">每遍间隔（换气/跟读）</span>
+        <div class="seg" id="intervalSeg">
+          <button data-v="0" class="active">0秒</button>
+          <button data-v="1">1秒</button>
+          <button data-v="2">2秒</button>
+          <button data-v="3">3秒</button>
+          <button data-v="5">5秒</button>
+        </div>
+      </div>
+      <div class="set-row">
+        <span class="set-label">播放速度</span>
+        <div class="seg" id="rateSeg">
+          <button data-v="0.5">0.5×</button>
+          <button data-v="0.75">0.75×</button>
+          <button data-v="1" class="active">1×</button>
+          <button data-v="1.25">1.25×</button>
+          <button data-v="1.5">1.5×</button>
+        </div>
+      </div>
+      <div class="set-row">
+        <span class="set-label">音量</span>
+        <input type="range" id="volumeBar" min="0" max="1" step="0.01" value="1">
+      </div>
+    </div>
+  </div>
+
+  <span class="foot-tip">
+    空格键 播放 / 暂停　·　所有音频仅在本机浏览器内处理，不会上传<br>
+    「标签页声音」需 Chrome / Edge 等 Chromium 浏览器；若当前内置浏览器点了没反应，把链接复制到 Chrome 打开即可
+  </span>
+</div>
+
+<script>
+(function(){
+  'use strict';
+
+  // ===== 元素引用 =====
+  const $ = id => document.getElementById(id);
+  const dropZone=$('dropZone'), fileInput=$('fileInput');
+  const playBtn=$('playBtn'), stopBtn=$('stopBtn'), resetBtn=$('resetBtn'), clearBtn=$('clearBtn');
+  const curCount=$('curCount'), totalCount=$('totalCount'), statusBadge=$('statusBadge');
+  const totalFill=$('totalFill'), insideFill=$('insideFill'), trackList=$('trackList'), listNum=$('listNum'), emptyList=$('emptyList');
+  const curTime=$('curTime'), durTime=$('durTime'), errBox=$('errBox');
+  const targetInput=$('targetInput'), modeSeg=$('modeSeg'), intervalSeg=$('intervalSeg'), rateSeg=$('rateSeg'), volumeBar=$('volumeBar');
+  const insideBar=$('insideBar');
+  const recSrcSeg=$('recSrcSeg'), recDot=$('recDot'), recTime=$('recTime'), meterFill=$('meterFill');
+  const recStart=$('recStart'), recStop=$('recStop'), recSteps=$('recSteps'), recErr=$('recErr');
+  const micDeviceRow=$('micDeviceRow'), micDeviceSelect=$('micDeviceSelect'), sysNote=$('sysNote');
+  const viewImport=$('viewImport'), viewRecord=$('viewRecord');
+
+  const AUDIO_RE = /\.(mp3|wav|m4a|aac|ogg|flac|webm|opus|aiff?)$/i;
+  const audio = new Audio();
+  audio.preload = 'metadata';
+
+  // ===== 播放状态 =====
+  const state = {
+    tracks: [],          // {name,url,done}
+    currentIndex: 0,
+    target: 50,
+    mode: 'round',
+    playing: false,
+    waiting: false,
+    interval: 0,
+    rate: 1,
+    waitTimer: null,
+    countdown: 0,
+    pendingIndex: null
+  };
+
+  // ===== 录音状态 =====
+  const rec = {
+    source: 'display',
+    recorder: null,
+    stream: null,
+    chunks: [],
+    timer: null,
+    seconds: 0,
+    analyser: null,
+    audioCtx: null,
+    raf: null,
+    meterBuf: null
+  };
+
+  function fmt(t){
+    if(!isFinite(t) || t < 0) t = 0;
+    const m=Math.floor(t/60), s=Math.floor(t%60);
+    return (m<10?'0':'')+m+':'+(s<10?'0':'')+s;
+  }
+  function showErr(msg, box){
+    box = box || errBox;
+    box.textContent=msg;
+    box.classList.add('show');
+  }
+  function clearErr(box){ (box||errBox).classList.remove('show'); }
+  function allDone(){ return state.tracks.length>0 && state.tracks.every(t=>t.done>=state.target); }
+
+  // ===== 方式一：文件导入 =====
+  function addFiles(fileList){
+    const arr = Array.from(fileList);
+    let added = 0, skipped = 0;
+    arr.forEach(f => {
+      const isAudio = f.type.startsWith('audio/') || AUDIO_RE.test(f.name);
+      if(!isAudio){ skipped++; return; }
+      if(state.tracks.length >= 10) return;
+      state.tracks.push({ name:f.name, url:URL.createObjectURL(f), done:0 });
+      added++;
+    });
+    if(arr.length && state.tracks.length>=10 && added===0){
+      showErr('播放列表已满，最多 10 个音频，可先删除再添加。');
+    }else if(skipped && added===0){
+      showErr('未识别到音频文件，请选择 MP3 / WAV / M4A 等格式。');
+    }else{
+      clearErr();
+    }
+    if(added>0){
+      if(!audio.src) state.currentIndex = 0;
+    }
+    render();
+  }
+
+  dropZone.addEventListener('click', ()=>fileInput.click());
+  fileInput.addEventListener('change', e=>{ addFiles(e.target.files); fileInput.value=''; });
+  ['dragenter','dragover'].forEach(ev=>dropZone.addEventListener(ev,e=>{
+    e.preventDefault(); dropZone.classList.add('drag');
+  }));
+  ['dragleave','drop'].forEach(ev=>dropZone.addEventListener(ev,e=>{
+    e.preventDefault(); dropZone.classList.remove('drag');
+  }));
+  dropZone.addEventListener('drop', e=>{
+    if(e.dataTransfer.files.length) addFiles(e.dataTransfer.files);
+  });
+
+  // ===== 播放控制 =====
+  function goTo(index, autoplay){
+    state.currentIndex = index;
+    const t = state.tracks[index];
+    audio.src = t.url;
+    audio.playbackRate = state.rate;
+    audio.currentTime = 0;
+    if(autoplay){
+      const p = audio.play();
+      if(p && p.catch) p.catch(err=>showErr('播放失败：'+err.message));
+      state.playing = true;
+    }
+  }
+
+  function togglePlay(){
+    if(!state.tracks.length) return;
+    if(allDone()) return;
+    if(state.playing || state.waiting){
+      if(state.waiting){ clearTimeout(state.waitTimer); state.waitTimer=null; state.waiting=false; }
+      audio.pause();
+      state.playing=false;
+    }else{
+      clearErr();
+      if(!audio.src){
+        goTo(state.currentIndex, true);
+      }else{
+        const p = audio.play();
+        if(p && p.catch) p.catch(err=>showErr('播放失败：'+err.message));
+        state.playing=true;
+      }
+    }
+    render();
+  }
+
+  function hardStop(){
+    if(state.waitTimer){ clearTimeout(state.waitTimer); state.waitTimer=null; }
+    state.waiting=false; state.playing=false; state.pendingIndex=null;
+    audio.pause();
+    audio.currentTime=0;
+  }
+
+  function stop(){ hardStop(); render(); }
+
+  function resetCount(){
+    hardStop();
+    state.tracks.forEach(t=>t.done=0);
+    state.currentIndex=0;
+    audio.removeAttribute('src'); audio.load();
+    clearErr();
+    render();
+  }
+
+  function clearAll(){
+    hardStop();
+    state.tracks.forEach(t=>URL.revokeObjectURL(t.url));
+    state.tracks=[]; state.currentIndex=0;
+    audio.removeAttribute('src'); audio.load();
+    clearErr();
+    render();
+  }
+
+  function pickNext(){
+    const n = state.tracks.length;
+    if(state.mode==='single'){
+      if(state.tracks[state.currentIndex].done < state.target) return state.currentIndex;
+      for(let i=0;i<n;i++){ if(state.tracks[i].done<state.target) return i; }
+      return -1;
+    }
+    let nxt = state.currentIndex+1;
+    if(nxt>=n) nxt=0;
+    if(state.tracks[nxt].done>=state.target){
+      for(let i=0;i<n;i++){ if(state.tracks[i].done<state.target) return i; }
+      return -1;
+    }
+    return nxt;
+  }
+
+  function startWait(targetIndex){
+    state.waiting=true;
+    state.pendingIndex=targetIndex;
+    state.countdown=state.interval;
+    render();
+    (function tick(){
+      state.waitTimer=setTimeout(()=>{
+        state.countdown--;
+        if(state.countdown<=0){
+          state.waiting=false; state.waitTimer=null;
+          goTo(state.pendingIndex, true);
+          state.pendingIndex=null;
+        }else{
+          tick();
+        }
+        render();
+      },1000);
+    })();
+  }
+
+  // ===== 音频事件 =====
+  audio.addEventListener('ended', ()=>{
+    state.tracks[state.currentIndex].done++;
+    if(allDone()){ hardStop(); render(); return; }
+    const nxt = pickNext();
+    if(nxt<0){ hardStop(); render(); return; }
+    if(state.interval>0){
+      audio.pause();
+      state.playing=false;
+      startWait(nxt);
+    }else{
+      goTo(nxt, true);
+    }
+    render();
+  });
+  audio.addEventListener('timeupdate', render);
+  audio.addEventListener('loadedmetadata', render);
+  audio.addEventListener('durationchange', render);
+  audio.addEventListener('error', ()=>{
+    if(audio.src) showErr('某个音频解码失败，可能是格式不支持，建议换 MP3 / WAV / M4A。');
+  });
+
+  insideBar.addEventListener('click', e=>{
+    if(!state.tracks.length || !isFinite(audio.duration)) return;
+    const rect=insideBar.getBoundingClientRect();
+    let ratio=(e.clientX-rect.left)/rect.width;
+    ratio=Math.min(1,Math.max(0,ratio));
+    audio.currentTime=ratio*audio.duration;
+    render();
+  });
+
+  // ===== 列表操作 =====
+  function removeTrack(i){
+    if(i===state.currentIndex){
+      hardStop();
+      audio.removeAttribute('src'); audio.load();
+    }
+    URL.revokeObjectURL(state.tracks[i].url);
+    state.tracks.splice(i,1);
+    if(state.tracks.length){
+      if(i<state.currentIndex) state.currentIndex--;
+      else if(state.currentIndex>=state.tracks.length) state.currentIndex=state.tracks.length-1;
+    }else{
+      state.currentIndex=0;
+    }
+    clearErr();
+    render();
+  }
+
+  function moveTrack(i, dir){
+    const j=i+dir;
+    if(j<0||j>=state.tracks.length) return;
+    const arr=state.tracks;
+    const tmp=arr[i]; arr[i]=arr[j]; arr[j]=tmp;
+    if(state.currentIndex===i) state.currentIndex=j;
+    else if(state.currentIndex===j) state.currentIndex=i;
+    render();
+  }
+
+  // ===== 方式二：录音 =====
+  function getPlatform(){
+    const ua=(navigator.userAgentData&&navigator.userAgentData.platform)||navigator.platform||navigator.userAgent||'';
+    if(/Mac|iPhone|iPad/i.test(ua)) return 'mac';
+    if(/Win/i.test(ua)) return 'windows';
+    if(/Linux|X11/i.test(ua)) return 'linux';
+    return 'other';
+  }
+  const platform=getPlatform();
+
+  function renderSysNote(){
+    if(platform==='windows'){
+      sysNote.innerHTML='<span class="nt">Windows：可直接采集系统声音</span>'+
+        '<ol><li>点「开始录音」，弹窗选择 <b>“整个屏幕”</b> 并勾选 <b>“共享系统音频”</b></li>'+
+        '<li>在本地 App 播放音频，电平条跳动即采集成功</li>'+
+        '<li>播完点「停止并保存」，自动加入列表并开始循环</li></ol>';
+    }else{
+      sysNote.innerHTML='<span class="nt">macOS：浏览器无法直接内录本地 App，三条可行路径</span>'+
+        '<ol><li>App 播放的若是本地音频文件 → 直接用 <b>方式一导入文件</b>，零成本无损</li>'+
+        '<li><b>麦克风外录</b>：切到麦克风模式，App 外放即可录，音质一般</li>'+
+        '<li><b>无损内录</b>：安装虚拟音频设备 BlackHole（免费）或 Loopback（付费），在上方“录音输入设备”里选中它，再用麦克风模式录制</li></ol>';
+    }
+  }
+
+  async function refreshInputDevices(){
+    if(!(navigator.mediaDevices&&navigator.mediaDevices.enumerateDevices)) return;
+    try{
+      const all=await navigator.mediaDevices.enumerateDevices();
+      const inputs=all.filter(d=>d.kind==='audioinput');
+      const prev=micDeviceSelect.value;
+      micDeviceSelect.innerHTML='';
+      const def=document.createElement('option');
+      def.value=''; def.dataset.id='';
+      def.textContent='系统默认麦克风';
+      micDeviceSelect.appendChild(def);
+      inputs.forEach((d,i)=>{
+        const o=document.createElement('option');
+        o.value=d.deviceId||('dev'+i);
+        o.dataset.id=d.deviceId||'';
+        o.textContent=d.label?d.label:('麦克风设备 '+(i+1)+'（授权后显示名称）');
+        micDeviceSelect.appendChild(o);
+      });
+      const has=Array.from(micDeviceSelect.options).some(o=>o.value===prev);
+      if(has) micDeviceSelect.value=prev;
+    }catch(e){}
+  }
+  if(navigator.mediaDevices){
+    navigator.mediaDevices.addEventListener('devicechange', refreshInputDevices);
+  }
+
+  function updateRecSourceUI(){
+    micDeviceRow.classList.toggle('show', rec.source==='mic');
+    sysNote.classList.toggle('show', rec.source==='system');
+  }
+
+  function renderRecSteps(){
+    if(rec.source==='display'){
+      recSteps.innerHTML =
+        '<li>点「开始录音」，在弹窗中选择 <b>音频所在的标签页</b>（Notion / 爱听写 / 同桌英语等任意网页均可），并勾选 <b>“同时分享标签页音频”</b></li>'+
+        '<li>切到该网页播放音频，电平条跳动即表示正在采集</li>'+
+        '<li>播完回本页点「停止并保存」，自动加入列表并开始循环</li>';
+    }else if(rec.source==='mic'){
+      recSteps.innerHTML =
+        '<li>点「开始录音」并允许麦克风权限；装了 BlackHole 等虚拟设备可在上方选择</li>'+
+        '<li>在网页或本地 App 播放音频，建议音量开大、环境安静</li>'+
+        '<li>点「停止并保存」，自动加入列表并开始循环（麦克风外录音质不如标签页直录）</li>';
+    }else{
+      if(platform==='windows'){
+        recSteps.innerHTML='<li>点开始录音，选「整个屏幕」并勾选「共享系统音频」</li>'+
+          '<li>在本地 App 播放，电平条跳动即正在采集</li>'+
+          '<li>点停止并保存，自动加入列表并开始循环</li>';
+      }else{
+        recSteps.innerHTML='<li>macOS 不支持直接内录本地 App，请先看下方说明</li>'+
+          '<li>使用虚拟设备时切到「麦克风」模式并选中该设备；本地文件直接导入最省事</li>';
+      }
+    }
+  }
+
+  function pickMime(){
+    const cands=['audio/webm;codecs=opus','audio/webm','audio/mp4','audio/ogg;codecs=opus'];
+    return cands.find(c=>{
+      try{ return MediaRecorder.isTypeSupported(c); }catch(e){ return false; }
+    }) || '';
+  }
+
+  function stopMediaStream(){
+    if(rec.stream){
+      rec.stream.getTracks().forEach(t=>{
+        try{ t.stop(); }catch(e){}
+      });
+    }
+  }
+
+  function teardownMeter(){
+    if(rec.raf){ cancelAnimationFrame(rec.raf); rec.raf=null; }
+    rec.analyser=null;
+    if(rec.audioCtx){
+      rec.audioCtx.close().catch(()=>{});
+      rec.audioCtx=null;
+    }
+    meterFill.style.width='0%';
+  }
+
+  function cleanupRecSession(){
+    if(rec.timer){ clearInterval(rec.timer); rec.timer=null; }
+    rec.seconds=0;
+    recTime.textContent='00:00';
+    teardownMeter();
+    stopMediaStream();
+    rec.stream=null;
+    rec.recorder=null;
+    recDot.classList.remove('on');
+    document.body.classList.remove('is-recording');
+  }
+
+  function setupMeter(stream){
+    const AC = window.AudioContext || window.webkitAudioContext;
+    rec.audioCtx = new AC();
+    const srcNode = rec.audioCtx.createMediaStreamSource(stream);
+    rec.analyser = rec.audioCtx.createAnalyser();
+    rec.analyser.fftSize = 512;
+    srcNode.connect(rec.analyser);
+    rec.meterBuf = new Uint8Array(rec.analyser.fftSize);
+    (function loop(){
+      if(!rec.analyser) return;
+      rec.analyser.getByteTimeDomainData(rec.meterBuf);
+      let sum=0;
+      for(let i=0;i<rec.meterBuf.length;i++){
+        const v=(rec.meterBuf[i]-128)/128;
+        sum+=v*v;
+      }
+      const rms=Math.sqrt(sum/rec.meterBuf.length);
+      meterFill.style.width = Math.min(100, rms*240)+'%';
+      rec.raf=requestAnimationFrame(loop);
+    })();
+  }
+
+  async function startRecording(){
+    clearErr(recErr);
+    if(state.tracks.length>=10){
+      showErr('播放列表已满（10 个），请先清空或删除。', recErr);
+      return;
+    }
+    if(!window.MediaRecorder){
+      showErr('当前浏览器不支持 MediaRecorder 录音，请用 Chrome / Edge 打开。', recErr);
+      return;
+    }
+    try{
+      let captureStream;
+      if(rec.source==='display'){
+        if(!(navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia)){
+          throw new Error('当前浏览器不支持标签页录音，请用 Chrome / Edge 打开，或改用麦克风。');
+        }
+        captureStream = await navigator.mediaDevices.getDisplayMedia({
+          video: true,
+          audio: { echoCancellation:false, noiseSuppression:false, autoGainControl:false }
+        });
+        if(!captureStream.getAudioTracks().length){
+          captureStream.getTracks().forEach(t=>t.stop());
+          throw new Error('没有捕获到标签页音频：请在弹窗里勾选“同时分享标签页音频”后重试。');
+        }
+      }else if(rec.source==='mic'){
+        if(!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia)){
+          throw new Error('当前浏览器不支持麦克风录音，请更换浏览器。');
+        }
+        const micConstraints={echoCancellation:false, noiseSuppression:false, autoGainControl:false};
+        const opt=Array.from(micDeviceSelect.options).find(o=>o.value===micDeviceSelect.value);
+        const realId=opt?opt.dataset.id:'';
+        if(realId) micConstraints.deviceId={exact:realId};
+        captureStream = await navigator.mediaDevices.getUserMedia({audio:micConstraints});
+        await refreshInputDevices();
+      }else{
+        // 系统声音：本地 App
+        if(platform==='mac'){
+          throw new Error('macOS 不允许浏览器直接内录本地 App：请改用麦克风外录、虚拟音频设备（BlackHole/Loopback），或直接导入本地文件。');
+        }
+        if(!(navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia)){
+          throw new Error('当前浏览器不支持系统声音采集，请用 Chrome / Edge 打开。');
+        }
+        captureStream = await navigator.mediaDevices.getDisplayMedia({
+          video: true,
+          audio: { echoCancellation:false, noiseSuppression:false, autoGainControl:false }
+        });
+        if(!captureStream.getAudioTracks().length){
+          captureStream.getTracks().forEach(t=>t.stop());
+          throw new Error('没有捕获到系统音频：请选择“整个屏幕”并勾选“共享系统音频”后重试。');
+        }
+      }
+
+      rec.stream = captureStream;
+      const audioOnly = new MediaStream(captureStream.getAudioTracks());
+      const mime = pickMime();
+      rec.chunks = [];
+      rec.recorder = new MediaRecorder(audioOnly, mime ? {mimeType:mime} : undefined);
+
+      rec.recorder.ondataavailable = e => { if(e.data && e.data.size) rec.chunks.push(e.data); };
+      rec.recorder.onstop = onRecorderStop;
+
+      // 用户从浏览器原生条上停止共享 → 同步结束录音
+      captureStream.getAudioTracks()[0].addEventListener('ended', ()=>{
+        if(rec.recorder && rec.recorder.state !== 'inactive'){
+          rec.recorder.stop();
+        }
+      });
+
+      setupMeter(audioOnly);
+      rec.recorder.start(250);
+      rec.seconds=0; recTime.textContent='00:00';
+      rec.timer=setInterval(()=>{
+        rec.seconds++;
+        recTime.textContent=fmt(rec.seconds);
+      },1000);
+
+      recDot.classList.add('on');
+      document.body.classList.add('is-recording');
+      recStart.disabled=true;
+      recStop.disabled=false;
+    }catch(err){
+      cleanupRecSession();
+      recStart.disabled=false;
+      recStop.disabled=true;
+      showErr('录音失败：'+(err.message||err), recErr);
+    }
+  }
+
+  function onRecorderStop(){
+    const mime = rec.recorder.mimeType || 'audio/webm';
+    const blob = new Blob(rec.chunks, {type:mime});
+    const url = URL.createObjectURL(blob);
+    const now = new Date();
+    const hh=String(now.getHours()).padStart(2,'0');
+    const mm=String(now.getMinutes()).padStart(2,'0');
+    const label = '录音 '+hh+':'+mm;
+
+    cleanupRecSession();
+    recStart.disabled=false;
+    recStop.disabled=true;
+
+    if(blob.size < 800){
+      URL.revokeObjectURL(url);
+      showErr('录音内容为空或过短，没有保存，请确认音频在播放后重试。', recErr);
+      render();
+      return;
+    }
+
+    state.tracks.push({ name:label, url:url, done:0 });
+    const newIndex = state.tracks.length-1;
+    state.currentIndex = newIndex;
+    clearErr();
+    render();
+
+    // 录完直接开始循环
+    goTo(newIndex, true);
+    const p = audio.play();
+    if(p && p.catch) p.catch(()=>{ /* 自动播放被拦时等用户手动点 */ });
+    render();
+  }
+
+  function stopRecording(){
+    if(rec.recorder && rec.recorder.state !== 'inactive'){
+      rec.recorder.stop();
+    }
+  }
+
+  recSrcSeg.addEventListener('click', e=>{
+    const btn=e.target.closest('button');
+    if(!btn || rec.recorder) return;
+    rec.source = btn.dataset.v;
+    recSrcSeg.querySelectorAll('button').forEach(b=>b.classList.toggle('active',b===btn));
+    updateRecSourceUI();
+    renderRecSteps();
+  });
+  recStart.addEventListener('click', startRecording);
+  recStop.addEventListener('click', stopRecording);
+
+  // ===== 设置绑定 =====
+  playBtn.addEventListener('click', togglePlay);
+  stopBtn.addEventListener('click', stop);
+  resetBtn.addEventListener('click', resetCount);
+  clearBtn.addEventListener('click', clearAll);
+
+  targetInput.addEventListener('change', ()=>{
+    let v=parseInt(targetInput.value,10);
+    if(!isFinite(v)||v<1) v=1;
+    if(v>999) v=999;
+    targetInput.value=v;
+    state.target=v;
+    if(allDone()) hardStop();
+    render();
+  });
+
+  function bindSeg(segEl, cb){
+    segEl.addEventListener('click', e=>{
+      const btn=e.target.closest('button');
+      if(!btn) return;
+      segEl.querySelectorAll('button').forEach(b=>b.classList.toggle('active',b===btn));
+      cb(btn.dataset.v);
+    });
+  }
+  bindSeg(modeSeg, v=>{ state.mode=v; });
+  bindSeg(intervalSeg, v=>{ state.interval=parseFloat(v); });
+  bindSeg(rateSeg, v=>{
+    state.rate=parseFloat(v);
+    audio.playbackRate=state.rate;
+  });
+  volumeBar.addEventListener('input', ()=>{ audio.volume=parseFloat(volumeBar.value); });
+
+  document.addEventListener('keydown', e=>{
+    if(e.code==='Space' && document.activeElement!==targetInput){
+      e.preventDefault();
+      togglePlay();
+    }
+  });
+
+  // ===== 渲染 =====
+  function renderList(){
+    trackList.innerHTML='';
+    state.tracks.forEach((t,i)=>{
+      const li=document.createElement('li');
+      li.className='track'+(i===state.currentIndex?' active':'');
+
+      const idx=document.createElement('span');
+      idx.className='idx'; idx.textContent=(i+1);
+
+      const nm=document.createElement('span');
+      nm.className='nm'; nm.textContent=t.name; nm.title=t.name;
+
+      const cnt=document.createElement('span');
+      cnt.className='cnt';
+      cnt.textContent=Math.min(t.done,state.target)+'/'+state.target;
+
+      const ops=document.createElement('span');
+      ops.className='ops';
+      const up=document.createElement('button'); up.textContent='↑'; up.title='上移';
+      up.addEventListener('click',()=>moveTrack(i,-1));
+      const dn=document.createElement('button'); dn.textContent='↓'; dn.title='下移';
+      dn.addEventListener('click',()=>moveTrack(i,1));
+      const del=document.createElement('button'); del.textContent='×'; del.className='del'; del.title='删除';
+      del.addEventListener('click',()=>removeTrack(i));
+      ops.append(up,dn,del);
+
+      li.append(idx,nm,cnt,ops);
+      trackList.appendChild(li);
+    });
+    listNum.textContent=state.tracks.length;
+    emptyList.style.display = state.tracks.length ? 'none' : 'block';
+  }
+
+  function render(){
+    renderList();
+    totalCount.textContent=state.target;
+
+    const cur = state.tracks[state.currentIndex];
+    const curDone = cur ? Math.min(cur.done, state.target) : 0;
+    curCount.textContent = state.tracks.length ? (curDone>=state.target ? state.target : curDone+1) : 1;
+
+    const sumDone = state.tracks.reduce((s,t)=>s+Math.min(t.done,state.target),0);
+    const totalMax = state.target*state.tracks.length;
+    totalFill.style.width = totalMax ? (sumDone/totalMax*100)+'%' : '0%';
+
+    const insideRatio = isFinite(audio.duration)&&audio.duration>0 ? audio.currentTime/audio.duration : 0;
+    insideFill.style.width=(insideRatio*100)+'%';
+    curTime.textContent=fmt(audio.currentTime);
+    durTime.textContent=fmt(audio.duration);
+
+    if(state.waiting){
+      statusBadge.textContent='间隔 '+state.countdown+' 秒';
+      statusBadge.className='badge wait';
+    }else if(allDone()){
+      statusBadge.textContent='全部完成 '+state.target+' 遍 🎉';
+      statusBadge.className='badge done';
+    }else if(state.playing){
+      statusBadge.textContent = state.mode==='round' ? '轮播播放中' : '逐个攻克中';
+      statusBadge.className='badge run';
+    }else{
+      statusBadge.textContent = sumDone>0 ? '已暂停' : '待开始';
+      statusBadge.className='badge';
+    }
+
+    playBtn.textContent=(state.playing||state.waiting)?'暂停':'播放';
+    playBtn.disabled=!state.tracks.length||allDone();
+    stopBtn.disabled=!state.tracks.length;
+    resetBtn.disabled=!state.tracks.length;
+
+    const recTab=document.querySelector('.view-tab[data-view="record"]');
+    if(recTab) recTab.classList.toggle('is-recording', !!rec.recorder);
+  }
+
+  // ===== 子页面路由（hash 同步，刷新保持） =====
+  const viewTabs=document.querySelectorAll('.view-tab');
+  function switchView(name){
+    if(name!=='import' && name!=='record') name='import';
+    viewImport.hidden = name!=='import';
+    viewRecord.hidden = name!=='record';
+    viewTabs.forEach(b=>b.classList.toggle('active', b.dataset.view===name));
+    if(location.hash !== '#'+name) history.replaceState(null,'','#'+name);
+  }
+  viewTabs.forEach(b=>b.addEventListener('click',()=>switchView(b.dataset.view)));
+  window.addEventListener('hashchange',()=>switchView(location.hash.slice(1)));
+
+  renderSysNote();
+  refreshInputDevices();
+  updateRecSourceUI();
+  renderRecSteps();
+  switchView(location.hash.slice(1));
+  render();
+})();
+</script>
+</body>
+</html>
