@@ -547,7 +547,18 @@
   // ===== 音频事件 =====
   audio.addEventListener('ended', ()=>{
     state.tracks[state.currentIndex].done++;
-    if(state.mode==='loop'){ goTo(state.currentIndex, true); render(); return; }
+    if(state.mode==='loop'){
+      // 单曲循环：保持不切走、持续循环的原语义，仅在每遍之间插入间隔
+      if(state.interval>0){
+        audio.pause();
+        state.playing=false;
+        startWait(state.currentIndex);
+      }else{
+        goTo(state.currentIndex, true);
+      }
+      render();
+      return;
+    }
     if(allDone()){ hardStop(); render(); return; }
     const nxt = pickNext();
     if(nxt<0){ hardStop(); render(); return; }
