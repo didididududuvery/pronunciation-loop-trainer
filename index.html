@@ -211,7 +211,7 @@
     <div class="drop" id="dropZone">
       <div class="icon">🎧</div>
       <span class="main">点击选择音频（可多选），或把多个文件拖到这里</span>
-      <span class="hint">MP3 / WAV / M4A / AAC / OGG 等，最多 10 个，可继续追加</span>
+      <span class="hint">MP3 / WAV / M4A / AAC / OGG 等，最多 20 个，可继续追加</span>
     </div>
     <input type="file" id="fileInput" accept="audio/*" multiple>
   </section>
@@ -260,7 +260,7 @@
   <!-- ===== 播放列表与循环控制（两个子页面共用） ===== -->
   <div class="card" id="playerCard">
     <div class="list-head">
-      <span class="t">播放列表（<span id="listNum">0</span>/10）</span>
+      <span class="t">播放列表（<span id="listNum">0</span>/20）</span>
       <button class="clear-btn" id="clearBtn">清空列表</button>
     </div>
     <ul class="tracks" id="trackList"></ul>
@@ -408,12 +408,12 @@
     arr.forEach(f => {
       const isAudio = f.type.startsWith('audio/') || AUDIO_RE.test(f.name);
       if(!isAudio){ skipped++; return; }
-      if(state.tracks.length >= 10) return;
+      if(state.tracks.length >= 20) return;
       state.tracks.push({ name:f.name, url:URL.createObjectURL(f), done:0 });
       added++;
     });
-    if(arr.length && state.tracks.length>=10 && added===0){
-      showErr('播放列表已满，最多 10 个音频，可先删除再添加。');
+    if(arr.length && state.tracks.length>=20 && added===0){
+      showErr('播放列表已满，最多 20 个音频，可先删除再添加。');
     }else if(skipped && added===0){
       showErr('未识别到音频文件，请选择 MP3 / WAV / M4A 等格式。');
     }else{
@@ -785,8 +785,8 @@
   // 阶段一：连接音源（getDisplayMedia / getUserMedia），连上后只待命、不录音
   async function connectSource(){
     clearErr(recErr);
-    if(state.tracks.length>=10){
-      showErr('播放列表已满（10 个），请先清空或删除。', recErr);
+    if(state.tracks.length>=20){
+      showErr('播放列表已满（20 个），请先清空或删除。', recErr);
       return;
     }
     if(!window.MediaRecorder){
