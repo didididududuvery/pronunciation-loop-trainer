@@ -438,15 +438,23 @@
   });
 
   // ===== 播放控制 =====
+  // 统一应用速率：defaultPlaybackRate 保证 load 后不被重置，playbackRate 立即生效
+  function applyRate(){
+    const r = state.rate;
+    audio.defaultPlaybackRate = r;
+    if(audio.playbackRate !== r) audio.playbackRate = r;
+  }
   function goTo(index, autoplay){
     state.currentIndex = index;
     const t = state.tracks[index];
+    audio.defaultPlaybackRate = state.rate;
     audio.src = t.url;
-    audio.playbackRate = state.rate;
+    applyRate();
     audio.currentTime = 0;
     if(autoplay){
       const p = audio.play();
       if(p && p.catch) p.catch(err=>showErr('播放失败：'+err.message));
+      if(p && p.then) p.then(()=>applyRate());
       state.playing = true;
     }
   }
@@ -555,6 +563,14 @@
   audio.addEventListener('timeupdate', render);
   audio.addEventListener('loadedmetadata', render);
   audio.addEventListener('durationchange', render);
+  // 兼容 Safari/WKWebView 等：媒体加载各阶段重新应用速率，并纠正任何外部重置
+  audio.addEventListener('loadstart', applyRate);
+  audio.addEventListener('loadedmetadata', applyRate);
+  audio.addEventListener('canplay', applyRate);
+  audio.addEventListener('playing', applyRate);
+  audio.addEventListener('ratechange', ()=>{
+    if(audio.playbackRate !== state.rate) audio.playbackRate = state.rate;
+  });
   audio.addEventListener('error', ()=>{
     if(audio.src) showErr('某个音频解码失败，可能是格式不支持，建议换 MP3 / WAV / M4A。');
   });
@@ -1032,7 +1048,7 @@
   bindSeg(intervalSeg, v=>{ state.interval=parseFloat(v); });
   bindSeg(rateSeg, v=>{
     state.rate=parseFloat(v);
-    audio.playbackRate=state.rate;
+    applyRate();
   });
   volumeBar.addEventListener('input', ()=>{ audio.volume=parseFloat(volumeBar.value); });
 
