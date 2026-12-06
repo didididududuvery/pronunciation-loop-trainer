@@ -447,8 +447,10 @@
   function goTo(index, autoplay){
     state.currentIndex = index;
     const t = state.tracks[index];
+    // 同一曲目重播时不重新设置 src，避免重新加载/缓冲造成每遍开头卡顿；仅换曲才加载
+    const sameSrc = audio.src === t.url;
     audio.defaultPlaybackRate = state.rate;
-    audio.src = t.url;
+    if(!sameSrc) audio.src = t.url;
     applyRate();
     audio.currentTime = 0;
     if(autoplay){
